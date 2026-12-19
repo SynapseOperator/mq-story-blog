@@ -174,10 +174,13 @@ test("external availability and signed Feishu adapter use a real isolated HTTPS 
   }
 });
 
-test("monitor templates use the installed Node runtime and do not enable outbound notifications", async () => {
+test("monitor and backup templates pin every command to the project Node version without enabling notifications", async () => {
+  const version = (await readFile(new URL("../.nvmrc", import.meta.url), "utf8")).trim();
   for (const file of ["mq-monitor@.service", "mq-backup@.service", "mq-backup-alert@.service"]) {
     const content = await readFile(new URL(`../ops/${file}`, import.meta.url), "utf8");
-    assert.match(content, /ExecStart=\/opt\/mq\/node-v24\.19\.0\/bin\/node /);
+    const commands = [...content.matchAll(/^Exec(?:Start|StopPost)=(\S+)/gm)];
+    assert.equal(commands.length, file === "mq-backup@.service" ? 2 : 1);
+    for (const [, binary] of commands) assert.equal(binary, `/opt/mq/node-v${version}/bin/node`);
     assert.doesNotMatch(content, /^ExecStart=.* --send/m);
   }
   const timer = await readFile(new URL("../ops/mq-monitor@.timer", import.meta.url), "utf8");

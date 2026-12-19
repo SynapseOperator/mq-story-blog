@@ -6,5 +6,5 @@
   "composeEnvironmentFile": "/etc/mq/compose.env",
   "overrideFile": "/etc/mq/backup/compose.yaml",
   "deploymentFile": "/etc/mq/deployment.json",
-  "receiptDirectory": "/srv/mq/backup-status"
+  "receiptDirectory": "/srv/mq-production/REPLACE_WITH_CONFIRMED_DEPLOYMENT_UUID/backup-receipts"
 }

@@ -15,5 +15,5 @@ ProtectSystem=strict
 ProtectHome=true
 WorkingDirectory=/srv/mq/current
 EnvironmentFile=/etc/mq/monitor/%i.env
-ExecStart=/opt/mq/node-v24.19.0/bin/node /srv/mq/current/scripts/production/monitor-runner.mjs
+ExecStart=/opt/mq/node-v24.22.2/bin/node /srv/mq/current/scripts/production/monitor-runner.mjs
 TimeoutStartSec=90s

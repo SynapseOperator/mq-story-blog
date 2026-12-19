@@ -6,18 +6,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readBackupWindowConfiguration, runBackupWindow } from "../scripts/production/backup-window.mjs";
 
-export async function backupWindowFixture(t) {
+export async function backupWindowFixture(t, environment = "staging") {
   const root = await mkdtemp(join(tmpdir(), "mq-backup-window-"));
   const deploymentId = randomUUID(), sourceRevision = "a".repeat(40), receiptDirectory = join(root, "status");
   await mkdir(receiptDirectory, { mode: 0o700 });
   const configFile = join(root, "window.json");
-  const raw = { version: 1, deploymentId, project: "mq-staging", releaseDirectory: root,
+  const raw = { version: 1, deploymentId, project: `mq-${environment}`, releaseDirectory: root,
     composeEnvironmentFile: join(root, "compose.env"), overrideFile: join(root, "backup.yaml"),
     deploymentFile: join(root, "deployment.json"), receiptDirectory };
-  await writeFile(raw.composeEnvironmentFile, "MQ_DEPLOYMENT_ENV=staging", { mode: 0o600 });
+  await writeFile(raw.composeEnvironmentFile, `MQ_DEPLOYMENT_ENV=${environment}`, { mode: 0o600 });
   await writeFile(raw.overrideFile, "services: {}", { mode: 0o400 });
-  await writeFile(raw.deploymentFile, JSON.stringify({ version: 1, deploymentId, environment: "staging",
-    database: { host: "postgres", port: 5432, name: "mq_staging" }, origin: "https://synthetic.example.invalid",
+  await writeFile(raw.deploymentFile, JSON.stringify({ version: 1, deploymentId, environment,
+    database: { host: "postgres", port: 5432, name: `mq_${environment}` }, origin: "https://synthetic.example.invalid",
     media: { root: join(root, "media"), minFreeBytes: 256 * 1024 * 1024 } }), { mode: 0o400 });
   await writeFile(configFile, JSON.stringify(raw), { mode: 0o400 });
   t.after(async () => {
@@ -28,7 +28,7 @@ export async function backupWindowFixture(t) {
   const image = `registry.example.invalid/mq@sha256:${"1".repeat(64)}`;
   const spec = { name: config.project, configs: { deployment: { file: config.deploymentFile } },
     services: { app: { image }, proxy: { image }, postgres: { image }, tools: { image, user: "10001:10001", read_only: true,
-      environment: { MQ_DEPLOYMENT_CONFIG: "/etc/mq/deployment.json", MQ_DEPLOYMENT_ENV: "staging", MQ_BACKUP_SOURCE_REVISION: sourceRevision },
+      environment: { MQ_DEPLOYMENT_CONFIG: "/etc/mq/deployment.json", MQ_DEPLOYMENT_ENV: environment, MQ_BACKUP_SOURCE_REVISION: sourceRevision },
       configs: [{ source: "deployment", target: "/etc/mq/deployment.json" }],
       volumes: [{ type: "bind", source: receiptDirectory, target: "/var/lib/mq/backup-status" }] } } };
   const containers = ["app", "proxy", "postgres"].map(service => ({ Config: { Image: image,
@@ -70,6 +70,25 @@ test("backup window verifies the target and resumes only after a real receipt is
   assert.deepEqual(f.state(), { entryOpen: true, writersPaused: false });
   assert.equal(JSON.parse(await readFile(join(f.config.receiptDirectory, "latest.json"))).verified, true);
   await assert.rejects(access(join(f.config.receiptDirectory, "backup-window.lock")));
+});
+
+test("production includes maintenance only in the preflight and locked Compose snapshots", async t => {
+  const f = await backupWindowFixture(t, "production");
+  let claimed = false;
+  const snapshots = [];
+  const run = async args => {
+    if (args.includes("config")) {
+      assert.deepEqual(args.slice(-5), ["--profile", "maintenance", "config", "--format", "json"]);
+      snapshots.push(claimed);
+    } else assert.ok(!args.includes("--profile"));
+    return f.run(args);
+  };
+  await runBackupWindow(f.config, { run, claimOperation: () => {
+    claimed = true;
+    return { complete() {} };
+  } });
+  assert.deepEqual(snapshots, [false, true]);
+  assert.deepEqual(f.events, ["stop", "pause", "backup", "resume", "start"]);
 });
 
 test("backup failure closes entry, keeps writers paused and blocks another scheduled run", async t => {
@@ -118,9 +137,8 @@ test("wrong deployment confirmation, container labels or config mount refuse bef
 
 test("a cross-environment backup prefix fails before stopping the app or claiming a production lock", async t => {
   for (const [environment, prefix] of [["production", "p502-synthetic/test"], ["staging", "production"]]) {
-    const f = await backupWindowFixture(t);
-    f.config.deployment.environment = environment;
-    Object.assign(f.spec.services.tools.environment, { MQ_DEPLOYMENT_ENV: environment,
+    const f = await backupWindowFixture(t, environment);
+    Object.assign(f.spec.services.tools.environment, {
       MQ_BACKUP_BACKEND: "s3", MQ_BACKUP_REPOSITORY: `s3:https://oss-cn-hongkong.aliyuncs.com/mq-backups/${prefix}` });
     let claimed = false;
     await assert.rejects(runBackupWindow(f.config, { run: f.run, claimOperation: () => { claimed = true; } }),

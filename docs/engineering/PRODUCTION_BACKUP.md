@@ -93,7 +93,11 @@ node scripts/production/backup-cli.mjs retention-plan --confirm-deployment=<源�
 3. 调用原 backup CLI；仅在其成功且真实 receipt 可读、部署 ID、snapshot 和源 commit 一致后，原子更新同部署 `latest.json`。
 4. 成功才 `resume` 和 `up --wait app proxy`。任何失败或中断尝试关闭入口并再次 pause；未能确认关闭时输出 `closureConfirmed=false`，必须立即人工处理，不能宣称已经安全关闭。失败保留锁；不会自行重试、删除快照或解锁。
 
-准备配置时，复制 `ops/backup-window.example.json` 与 `ops/backup-compose.example.yaml` 到 Git 外，替换明确的目标并核验所有 image digest。模板中的 `REPLACE_WITH_CONFIRMED_DEPLOYMENT_UUID` 故意无效。运维主机需要 Node 24、Docker Compose 及对应受审源码；Docker 操作身份属于主机高权限边界。Compose override 只给 tools 挂载本次维护秘密、工作区与 receipt 目录，并为 S3 提供出站网络，不发布端口。工作区和 status 目录须为 UID10001 的 0700 目录。既有正式应用不挂载这些维护秘密。
+准备配置时，将 [窗口配置](../../ops/backup-window.example.json)、[Compose 覆盖文件](../../ops/backup-compose.example.yaml) 和 [监控配置](../../ops/monitor.env.example) 复制到 Git 外。将所有 `REPLACE_WITH_CONFIRMED_DEPLOYMENT_UUID` 换成同一个已核验的部署 ID，核对镜像摘要。沿用旧配置时，先比对实际挂载与回执位置，保留旧回执。模板更新不会自动搬迁文件。
+
+- 主机上的 `receiptDirectory` 与 Compose 绑定源都指向 `/srv/mq-production/<部署ID>/backup-receipts`。监控与升级从该目录读取 `latest.json`。
+- 容器内的挂载目标仍是 `/var/lib/mq/backup-status`。工作区和回执目录均由 UID 10001 持有，权限为 0700。只有 tools 挂载本次维护秘密和目录，使用出站网络访问 S3，不发布端口。
+- 运维主机使用项目指定的 Node、Docker Compose 和受审源码。两次预检均显式运行 `--profile maintenance config` 以解析 tools，无需全局设置 `COMPOSE_PROFILES`。停写、校验和恢复服务仍按上述顺序执行。
 
 负责人批准主机连接、停机窗口和第一次手工演练后，才可安装实例化的 systemd 单元。`/etc/mq/backup/<部署ID>.env` 只包含路径，例如：
 

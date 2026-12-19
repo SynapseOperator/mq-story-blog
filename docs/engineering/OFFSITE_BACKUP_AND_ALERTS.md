@@ -55,7 +55,7 @@ node scripts/production/monitor-runner.mjs --external
 
 两个命令默认只输出脱敏检测和告警预览，故障仍退出 1。主机外探针必须实际位于另一台持续运行的设备/服务；同一 VPS 的进程无法在整机断电或网络隔离时通知负责人。当前未选择外部探针位置，不能声称外部可用性监控已上线。
 
-新增 `ops/mq-monitor@.service` / `.timer` 为每五分钟只读模板，使用本机已核验的 `/opt/mq/node-v24.19.0/bin/node`，没有 `--send`。备份模板也改为该实际 Node 路径。复制模板不等于安装、启用或通知授权；服务器没有新增 timer。
+`ops/mq-monitor@.service` 与对应 timer 提供每五分钟一次的只读检查，默认不带 `--send`。监控、备份和失败告警模板统一使用 `/opt/mq/node-v24.22.2/bin/node`。安装前核对 [Node 版本](../../.nvmrc) 和 [同一部署的备份回执目录](PRODUCTION_BACKUP.md)。启用定时任务和发送通知各自需要授权。
 
 ## 飞书适配与送达验收
 

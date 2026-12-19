@@ -58,6 +58,8 @@ export async function runBackupWindow(config, { run = runDocker, interrupted = (
   const base = ["compose", "--project-name", config.project, "--env-file", config.composeEnvironmentFile,
     "-f", join(config.releaseDirectory, "compose.production.yaml"), "-f", config.overrideFile];
   const compose = args => run([...base, ...args]);
+  // Include tools in both configuration snapshots without enabling maintenance services on startup.
+  const readSpec = async () => JSON.parse(await compose(["--profile", "maintenance", "config", "--format", "json"]));
   const operation = (script, action, extra = []) => compose(["run", "--rm", "--no-deps", ...extra,
     "tools", `scripts/production/${script}-cli.mjs`, action, `--confirm-deployment=${config.deploymentId}`]);
   const lock = join(config.receiptDirectory, "backup-window.lock");
@@ -65,7 +67,7 @@ export async function runBackupWindow(config, { run = runDocker, interrupted = (
   const checkInterruption = () => { if (interrupted()) throw new Error("BACKUP_WINDOW_INTERRUPTED"); };
   try {
     // Resolve configuration without printing it: it may contain private paths.
-    const spec = JSON.parse(await compose(["config", "--format", "json"]));
+    const spec = await readSpec();
     assert.equal(spec.name, config.project);
     assert.equal(resolve(spec.configs.deployment.file), resolve(config.deploymentFile));
     for (const name of ["app", "proxy", "postgres", "tools"]) assert.match(spec.services[name].image, digestImage);
@@ -108,7 +110,7 @@ export async function runBackupWindow(config, { run = runDocker, interrupted = (
       else productionClaim = await claimOperation({ deploymentId: config.deploymentId, kind: "backup", operationId: randomUUID() });
       // Release and backup preflights can overlap; after obtaining ownership,
       // recheck that no intervening release changed the inspected target.
-      assert.deepEqual(JSON.parse(await compose(["config", "--format", "json"])), spec);
+      assert.deepEqual(await readSpec(), spec);
       assert.deepEqual((await compose(["ps", "--all", "--quiet", "app", "proxy", "postgres"])).trim().split(/\s+/), ids);
     }
     if (!closeOnly) { await mkdir(lock, { mode: 0o700 }); ownedLock = true; }

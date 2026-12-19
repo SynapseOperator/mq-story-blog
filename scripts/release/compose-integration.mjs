@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, URL } from "node:url";
+import { parseEnv } from "node:util";
 import { assertProductionCompose } from "./production-host.mjs";
 
 // Exercise the installed Compose CLI, which command doubles cannot validate.
@@ -39,6 +40,24 @@ try {
   assert.throws(() => assertProductionCompose(incomplete, { images, config: { origin: env.MQ_AUTH_ORIGIN } }));
   const complete = JSON.parse(docker([...base, "--profile", "maintenance", "config", "--format", "json"]));
   assertProductionCompose(complete, { images, config: { origin: env.MQ_AUTH_ORIGIN } });
+
+  stage = "backup-config";
+  const ops = new URL("../../ops/", import.meta.url);
+  const backupWindow = JSON.parse(await readFile(new URL("backup-window.example.json", ops), "utf8"));
+  const monitor = parseEnv(await readFile(new URL("monitor.env.example", ops), "utf8"));
+  Object.assign(env, { MQ_OPERATIONS_IMAGE: `synthetic/operations@sha256:${"b".repeat(64)}`,
+    MQ_BACKUP_SECRET_DIRECTORY: join(directory, "unused-backup"), MQ_BACKUP_SOURCE_REVISION: "c".repeat(40),
+    MQ_BACKUP_REPOSITORY: "s3:https://storage.example.invalid/mq-test/production",
+    MQ_BACKUP_S3_REGION: "test", MQ_BACKUP_REPOSITORY_ID: "d".repeat(64) });
+  const backup = JSON.parse(docker([...base, "-f", fileURLToPath(new URL("backup-compose.example.yaml", ops)),
+    "--profile", "maintenance", "config", "--format", "json"]));
+  const tools = backup.services.tools;
+  assert.equal(tools.image, env.MQ_OPERATIONS_IMAGE);
+  const status = tools.volumes.find(mount => mount.target === "/var/lib/mq/backup-status");
+  assert.equal(resolve(status.source), resolve(backupWindow.receiptDirectory));
+  assert.equal(backupWindow.receiptDirectory, `/srv/mq-production/${backupWindow.deploymentId}/backup-receipts`);
+  assert.equal(monitor.MQ_OPS_DEPLOYMENT_ID, backupWindow.deploymentId);
+  assert.equal(monitor.MQ_OPS_BACKUP_RECEIPT, `${backupWindow.receiptDirectory}/latest.json`);
 
   stage = "isolated-fixture";
   docker(["image", "inspect", image, "--format", "{{.Id}}"]); // Must already exist; no pull/build.
