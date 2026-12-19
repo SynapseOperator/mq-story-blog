@@ -73,7 +73,8 @@ export async function runStarSlotsBrowser({ baseURL, connectionString, maintenan
     const added = [];
     for (const slotId of expected.slice(3)) {
       stage = `publish ${slotId}`;
-      const result = await api("/api/admin/stories", { method: "POST", body: { kind: "STAR", title: `合成验收 · 星位 ${slotId.slice(5)}`,
+      const title = slotId === "star-5" ? "故事中一个非常有意义而值得纪念的日子" : `合成验收 · 星位 ${slotId.slice(5)}`;
+      const result = await api("/api/admin/stories", { method: "POST", body: { kind: "STAR", title,
         content: { version: 1, blocks: [{ type: "paragraph", text: `仅用于七星位扩充验收：${slotId}，非私人故事。` }] } } });
       assert.equal(result.status, 201); const story = result.data.story;
       await readyEditor(story.id);
@@ -87,7 +88,7 @@ export async function runStarSlotsBrowser({ baseURL, connectionString, maintenan
       await page.getByRole("button", { name: "发布故事", exact: true }).click();
       const published = await response; assert.equal(published.status(), 200); Object.assign(story, (await published.json()).story);
       const read = await api(`/api/stories/${story.id}`, { anonymous: true }); assert.equal(read.status, 200);
-      assert.equal(read.data.story.title, `合成验收 · 星位 ${slotId.slice(5)}`); added.push({ ...story, slotId, title: read.data.story.title });
+      assert.equal(read.data.story.title, title); added.push({ ...story, slotId, title });
     }
     assert.deepEqual((await owner.query("SELECT id,slot_id FROM story WHERE slot_id IN ('star-1','star-2','star-3') ORDER BY slot_id")).rows, oldBindings);
     stage = "occupied slot and withdrawal";
@@ -144,6 +145,19 @@ export async function runStarSlotsBrowser({ baseURL, connectionString, maintenan
       await page.locator('.publication-slots').scrollIntoViewIfNeeded(); await screenshot(page, `${name}-seven-slot-management`);
       report.views.push({ name, viewport, deviceScaleFactor:2, positions:map });
     }
+    stage = "compact landscape navigation and desktop tooltip";
+    const compact = await makePage({ width: 670, height: 550 }, { reducedMotion: "reduce" });
+    await compact.goto(baseURL);
+    await compact.locator(".story-position--4 button").click();
+    await compact.getByRole("heading", { name: added[0].title, exact: true }).waitFor();
+    await compact.setViewportSize({ width: 1366, height: 768 });
+    await compact.goto(baseURL);
+    const fifth = compact.locator(".story-position--5 button");
+    await fifth.hover();
+    const title = fifth.getByRole("tooltip");
+    await title.waitFor();
+    assert.ok((await title.boundingBox()).y >= 0, "the fifth star title must clear the top edge");
+    report.checks.push("fourth star opens clear of navigation at 670×550 and the fifth title fits at 1366×768");
     const rows = (await owner.query('SELECT email AS value FROM "User" UNION ALL SELECT token AS value FROM "Session" UNION ALL SELECT "tokenCiphertext" AS value FROM "Session" UNION ALL SELECT password AS value FROM "Account" WHERE password IS NOT NULL')).rows;
     rows.forEach(row=>privateValues.add(row.value));
     report.checks.push("desktop/390/320 seven visible targets, no overlap or overflow, matching administrator map and four working new reader entries");

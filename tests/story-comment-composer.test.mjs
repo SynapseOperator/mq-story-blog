@@ -3,12 +3,41 @@ import test from "node:test";
 import { canRetryComment, commentComposerReducer as reduce, commentLength, commentNeedsProtection,
   createCommentComposer, freezeCommentAttempt, validateCommentDraft } from "../src/lib/stories/comment-composer.ts";
 
-const edit = (state, value) => reduce(state, { type: "edit", value });
+const edit = (state, value, userId = null) => reduce(state, { type: "edit", value, userId });
 function submitted(body = "原留言", identity = "anonymous", userId = null) {
-  const state = edit(createCommentComposer(), body);
+  const state = edit(createCommentComposer(), body, userId);
   const attempt = freezeCommentAttempt(state, "story-a", identity, userId, "original-key");
   return reduce(state, { type: "send", attempt });
 }
+
+test("a guest draft stays anonymous on login, editing and sending until the writer chooses otherwise", () => {
+  const guest = edit(createCommentComposer(), "草稿");
+  const signedIn = edit(guest, "修改后的草稿", "user-a");
+  assert.equal(signedIn.identity, "anonymous");
+  assert.equal(signedIn.accountUserId, null);
+  const named = reduce(signedIn, { type: "identity", value: "account", userId: "user-a" });
+  assert.equal(named.identity, "account");
+  assert.equal(named.accountUserId, "user-a");
+  assert.equal(named.draft, signedIn.draft);
+  const anonymous = reduce(named, { type: "identity", value: "anonymous" });
+  assert.equal(anonymous.accountUserId, null);
+  assert.equal(edit(anonymous, "再改一次", "user-a").identity, "anonymous");
+});
+
+test("account drafts retain the first writer across logout and account switches until cleared or reselected", () => {
+  const named = edit(createCommentComposer(), "账号草稿", "user-a");
+  const signedOut = edit(named, "未退出编辑");
+  assert.equal(signedOut.identity, "account");
+  assert.equal(signedOut.accountUserId, "user-a");
+  const switched = edit(signedOut, "仍然保留", "user-b");
+  assert.equal(switched.accountUserId, "user-a");
+  const rebound = reduce(switched, { type: "identity", value: "account", userId: "user-b" });
+  assert.equal(rebound.accountUserId, "user-b");
+  const cleared = edit(rebound, "", "user-b");
+  assert.equal(cleared.identity, "auto");
+  assert.equal(cleared.accountUserId, null);
+  assert.equal(edit(cleared, "新草稿").identity, "anonymous");
+});
 
 test("comment validation counts Unicode code points after trim without truncating composition text", () => {
   assert.equal(commentLength(`  ${"🌟".repeat(500)}\n`), 500);

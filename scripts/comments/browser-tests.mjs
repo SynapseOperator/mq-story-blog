@@ -243,6 +243,40 @@ export async function runCommentBrowserTests({ baseURL, connectionString, mainte
       await page.context().close(); await review.context().close();
     }
 
+    await check("login keeps a guest draft anonymous and switching accounts requires a new choice", async () => {
+      const writer = await makePage(); await openReader(writer, story);
+      const guest = text("访客署名"), named = text("切换账号");
+      await input(writer).fill(guest);
+      await loginReader(writer, accounts[0]);
+      assert.ok(await reader(writer).getByLabel("匿名留言", { exact: true }).isChecked());
+      assert.equal((await submitUi(writer, guest)).user_id, null);
+      await input(writer).fill(named);
+      await logoutReader(writer);
+      assert.ok(await reader(writer).getByLabel("账号留言", { exact: true }).isChecked());
+      await loginReader(writer, accounts[1]);
+      await reader(writer).getByText("账号已切换，请重新选择留言身份。", { exact: true }).waitFor();
+      assert.equal(await input(writer).inputValue(), named);
+      assert.ok(await sendButton(writer).isDisabled());
+      await reader(writer).locator("form").dispatchEvent("submit");
+      assert.equal((await bodyRows(named)).length, 0);
+      await reader(writer).getByLabel("账号留言", { exact: true }).check();
+      const author = (await owner.query('SELECT id FROM "User" WHERE username=$1', [accounts[1].username])).rows[0];
+      assert.equal((await submitUi(writer, named)).user_id, author.id);
+
+      // Another tab replaces the shared cookie while this letter still shows the previous user.
+      const stale = text("标签页切换账号");
+      await input(writer).fill(stale);
+      const shared = writer.context().request, headers = { origin: baseURL };
+      assert.equal((await shared.post(`${baseURL}/api/auth/sign-out`, { headers, data: {} })).status(), 200);
+      assert.equal((await shared.post(`${baseURL}/api/auth/sign-in/username`, { headers, data: accounts[0] })).status(), 200);
+      await sendButton(writer).click();
+      await phase(writer, "error");
+      assert.equal(await input(writer).inputValue(), stale);
+      assert.ok(await sendButton(writer).isDisabled());
+      assert.equal((await bodyRows(stale)).length, 0);
+      await writer.context().close();
+    });
+
     const page = await makePage(); await openReader(page, story);
     await check("committed but lost receipt retries the frozen key and body without clearing a later draft", async () => {
       const body = text("丢ACK原提交"), later = text("丢ACK之后新稿"), attempts = []; let lose = true;
@@ -548,7 +582,7 @@ export async function runCommentBrowserTests({ baseURL, connectionString, mainte
     const privateValues = (await owner.query('SELECT token AS value FROM "Session" UNION ALL SELECT email AS value FROM "User" UNION ALL SELECT password AS value FROM "Account" WHERE password IS NOT NULL')).rows;
     privateValues.forEach(item => secrets.add(item.value));
     const cookie = (await moderator.context().cookies()).find(item => item.name === "__Secure-mq.session_token"); assert.ok(cookie);
-    return { passed, total: 29, screenshots, secrets, privateText, adminJar: { cookie: `${cookie.name}=${cookie.value}` } };
+    return { passed, total: 30, screenshots, secrets, privateText, adminJar: { cookie: `${cookie.name}=${cookie.value}` } };
   } catch (error) {
     await screenshot(activePage, "failed-browser-state").catch(() => {});
     const location = error.stack?.split("\n").filter(line => line.trim().startsWith("at ") && /scripts[\\/]comments[\\/]browser-tests/.test(line)).slice(0, 3);

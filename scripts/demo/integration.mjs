@@ -92,6 +92,11 @@ try {
         await displayedImage.waitFor(); await displayedImage.evaluate(element => element.decode());
         assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth > globalThis.innerWidth), false);
         await page.screenshot({ path: join(evidence, `demo-reader-${name}.png`) });
+        const ornaments = await page.locator(".letter-feather, .letter-postmark").evaluateAll(images =>
+          images.map(img => new globalThis.URL(img.currentSrc).pathname));
+        assert.deepEqual(ornaments, name === "mobile"
+          ? ["/letter/quill-72.webp", "/letter/butterfly-postmark-156.webp"]
+          : ["/letter/quill.webp", "/letter/butterfly-postmark.webp"]);
         assert.equal((await page.goto(`${origin}/stories/${first.slug}`)).status(), 200);
         await page.getByRole("heading", { name: first.title, exact: true }).waitFor();
         await page.goto(origin);
@@ -103,6 +108,13 @@ try {
         await page.goto(`${origin}/admin/stories?story=${first.id}`); await page.getByTestId("story-editor").waitFor();
         assert.equal(await page.getByLabel("故事标题", { exact: true }).inputValue(), first.title);
         await page.screenshot({ path: join(evidence, `demo-admin-${name}.png`) });
+        if (name === "mobile") {
+          await page.setViewportSize({ width: 568, height: 320 });
+          await page.goto(origin);
+          await page.locator(".story-entry--campfire").tap();
+          const campfire = stories.find(story => story.entry === "campfire");
+          await page.getByRole("heading", { name: campfire.title, exact: true }).waitFor();
+        }
         assert.equal(errors.length, 0); await context.close();
       }
     } finally { await browser.close(); }

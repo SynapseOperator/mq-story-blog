@@ -59,7 +59,7 @@ export async function imageBuildInputs() {
   // these directories may change this digest, which safely requires rechecking.
   const files = execute("git", ["-C", project, "ls-files", "--cached", "--others", "--exclude-standard", "-z"])
     .stdout.split("\0").filter(name => name && (/^(?:src|public|prisma|scripts|tests|config|ops)\//.test(name)
-      || [".dockerignore", "Dockerfile", "package.json", "package-lock.json", "next.config.ts", "tsconfig.json",
+      || [".dockerignore", ".nvmrc", "Dockerfile", "package.json", "package-lock.json", "next.config.ts", "tsconfig.json",
         "eslint.config.mjs", "postcss.config.mjs", "prisma.config.ts"].includes(name))).sort();
   const entries = [];
   for (const path of files) entries.push({ path, sha256: await hashFile(join(project, path)) });

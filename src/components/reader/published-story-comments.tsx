@@ -24,10 +24,20 @@ export function PublishedStoryComments({ storyId, composer, dispatch }: {
   const composingRef = useRef(false);
   const readRequest = useRef<AbortController | null>(null);
   const writeRequest = useRef<AbortController | null>(null);
+  const userId = session?.user.id ?? null;
   const identity = composer.identity === "auto" ? session ? "account" : "anonymous" : composer.identity;
+  const accountChanged = identity === "account" && userId !== null
+    && composer.accountUserId !== null && composer.accountUserId !== userId;
   const validation = validateCommentDraft(composer.draft);
   const sending = composer.phase === "sending";
-  const retryAllowed = composer.attempt !== null && canRetryComment(composer.attempt, session?.user.id ?? null);
+  const retryAllowed = composer.attempt !== null && canRetryComment(composer.attempt, userId);
+
+  // An anonymous visitor can explicitly choose account mode before the login dialog opens.
+  useEffect(() => {
+    if (composer.identity === "account" && composer.accountUserId === null && userId) {
+      dispatch({ type: "identity", value: "account", userId });
+    }
+  }, [composer.identity, composer.accountUserId, userId, dispatch]);
 
   const readPage = useCallback((cursor: string | null = null) => {
     readRequest.current?.abort();
@@ -66,6 +76,16 @@ export function PublishedStoryComments({ storyId, composer, dispatch }: {
     writeRequest.current = request;
     dispatch(retry ? { type: "retry" } : { type: "send", attempt });
     try {
+      if (attempt.identity === "account") {
+        // The shared cookie can change in another tab before this page regains focus.
+        const current = await refresh().catch(() => null);
+        if (request.signal.aborted) return;
+        if (!current || current.user.id !== attempt.accountUserId) {
+          dispatch({ type: "failed", key: attempt.key, uncertain: false,
+            message: current ? "账号已切换，本次未发送。请重新选择留言身份。" : "未能确认登录状态，请登录原账号后再提交。" });
+          return;
+        }
+      }
       await submitStoryComment(attempt.storyId, attempt, attempt.key, request.signal);
       if (writeRequest.current === request && !request.signal.aborted) dispatch({ type: "accepted", key: attempt.key });
     } catch (error) {
@@ -91,9 +111,9 @@ export function PublishedStoryComments({ storyId, composer, dispatch }: {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (writeRequest.current || sending || composer.uncertain || composingRef.current || validation
-      || status === "loading" || list.phase === "unavailable") return;
+      || accountChanged || status === "loading" || list.phase === "unavailable") return;
     if (identity === "account" && !session) { setLoginOpen(true); return; }
-    const attempt = freezeCommentAttempt(composer, storyId, identity, session?.user.id ?? null, crypto.randomUUID());
+    const attempt = freezeCommentAttempt(composer, storyId, identity, userId, crypto.randomUUID());
     void send(attempt, false);
   }
 
@@ -106,21 +126,22 @@ export function PublishedStoryComments({ storyId, composer, dispatch }: {
         <legend className="sr-only">留言身份</legend>
         <label><input type="radio" name="letter-comment-identity" value="anonymous" checked={identity === "anonymous"}
           onChange={() => dispatch({ type: "identity", value: "anonymous" })} />匿名留言</label>
-        <label><input type="radio" name="letter-comment-identity" value="account" checked={identity === "account"}
-          onChange={() => { dispatch({ type: "identity", value: "account" }); if (!session) setLoginOpen(true); }} />账号留言</label>
+        <label><input type="radio" name="letter-comment-identity" value="account" checked={identity === "account" && !accountChanged}
+          onChange={() => { dispatch({ type: "identity", value: "account", userId }); if (!session) setLoginOpen(true); }} />账号留言</label>
       </fieldset>
-      <p className="letter-comment-author" title={identity === "account" ? session?.user.username : undefined}>
-        {identity === "anonymous" ? "将以匿名访客显示" : session ? `将以 ${session.user.username} 显示` : "登录后使用账号留言"}
+      <p className="letter-comment-author" aria-live="polite" title={identity === "account" ? session?.user.username : undefined}>
+        {accountChanged ? "账号已切换，请重新选择留言身份。" : identity === "anonymous" ? "将以匿名访客显示"
+          : session ? `将以 ${session.user.username} 显示` : "登录后使用账号留言"}
       </p>
       <label className="sr-only" htmlFor="letter-comment">留言内容</label>
       <textarea id="letter-comment" value={composer.draft} rows={3} aria-describedby="letter-comment-help letter-comment-validation"
         aria-invalid={!composing && Boolean(composer.draft && validation)} placeholder="把想说的话，写在这里……"
         onCompositionStart={() => { composingRef.current = true; setComposing(true); }}
         onCompositionEnd={() => { composingRef.current = false; setComposing(false); }}
-        onChange={event => dispatch({ type: "edit", value: event.target.value })} />
+        onChange={event => dispatch({ type: "edit", value: event.target.value, userId })} />
       <div className="letter-comment-actions">
         <span>{commentLength(composer.draft)} / 500</span>
-        <button type="submit" disabled={sending || composer.uncertain || composing || Boolean(validation)
+        <button type="submit" disabled={sending || composer.uncertain || composing || accountChanged || Boolean(validation)
           || status === "loading" || list.phase === "unavailable"}>{sending ? "正在提交…" : "提交留言"}</button>
       </div>
       <p id="letter-comment-validation" className="letter-comment-validation" role="status">{!composing && composer.draft ? validation : ""}</p>

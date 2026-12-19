@@ -22,7 +22,7 @@ services:
         source: /srv/mq/backup-workspace
         target: /var/lib/mq/backup-workspace
       - type: bind
-        source: /srv/mq/backup-status
+        source: /srv/mq-production/REPLACE_WITH_CONFIRMED_DEPLOYMENT_UUID/backup-receipts
         target: /var/lib/mq/backup-status
     networks: [database, backup-egress]
 

@@ -205,8 +205,14 @@ export function FeatherLetter(props: FeatherLetterProps) {
       }}>
       <div className="letter-sheet">
         <div className="letter-paper" aria-hidden="true" />
-        <img className="letter-feather" src="/letter/quill.webp" alt="" aria-hidden="true" />
-        <img className="letter-postmark" src="/letter/butterfly-postmark.webp" alt="" aria-hidden="true" />
+        <picture>
+          <source media="(max-width: 800px), (max-height: 540px)" srcSet="/letter/quill-72.webp 2x, /letter/quill-108.webp 3x" />
+          <img className="letter-feather" src="/letter/quill.webp" alt="" aria-hidden="true" />
+        </picture>
+        <picture>
+          <source media="(max-width: 800px), (max-height: 540px)" srcSet="/letter/butterfly-postmark-156.webp 2x, /letter/butterfly-postmark-234.webp 3x" />
+          <img className="letter-postmark" src="/letter/butterfly-postmark.webp" alt="" aria-hidden="true" />
+        </picture>
         <button ref={closeRef} type="button" className="letter-close" aria-label={snapshot ? "关闭预览" : "关闭羽毛信"}
           disabled={phase !== "reading" || confirming} onClick={requestClose}>×</button>
         <div className="letter-scroll" tabIndex={0} aria-label="信纸阅读内容" inert={phase !== "reading" || confirming}>

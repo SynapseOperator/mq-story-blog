@@ -1,7 +1,6 @@
 import { sessionFixture } from "../auth/session-fixture.mjs";
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomUUID } from "node:crypto";
-import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
 import { createAuthDatabaseClient } from "../../src/server/auth/database.ts";
 import { createStoryCommentOperations } from "../../src/server/comments/service.ts";
@@ -21,6 +20,8 @@ export async function runCommentDatabaseTests({ connectionString, runtimeUrl, ma
   let passed = 0, stage = "fixtures";
   const check = async (label, run) => { stage = label; await run(); passed++; console.log(`PASS comments PostgreSQL: ${label}`); };
   const failure = code => error => error?.commentCode === code;
+  // Set the deadline and hold the lock on the same clock as the SQL expiry check.
+  const shortExpiry = async () => (await owner.query("SELECT clock_timestamp() + interval '1500 milliseconds' AS expiry")).rows[0].expiry;
   const hash = value => createHash("sha256").update(value).digest("hex");
   const submit = (storyId, principal = null, body = "合成待审核留言", idempotencyKeyHash = hash(randomUUID())) =>
     runtime.$transaction(tx => createStoryCommentOperations(tx).submit(storyId, { principal, body, idempotencyKeyHash }));
@@ -175,20 +176,20 @@ export async function runCommentDatabaseTests({ connectionString, runtimeUrl, ma
     });
     await check("expiry while waiting for the comment row prevents moderation", async () => {
       const receipt = await submit(storyId), sessionId = randomUUID();
-      await trusted.session.create({ data: sessionFixture.row({ id: sessionId, userId: admin.userId, expiresAt: new Date(Date.now() + 1500) }) });
+      await trusted.session.create({ data: sessionFixture.row({ id: sessionId, userId: admin.userId, expiresAt: await shortExpiry() }) });
       const gate = await owner.connect(); let pending;
       try {
         await gate.query("BEGIN"); await gate.query("SELECT id FROM story_comment WHERE id=$1 FOR UPDATE", [receipt.receiptId]);
         pending = moderate(receipt.receiptId, "approve", { ...admin, sessionId });
         const rejected = assert.rejects(pending, failure("COMMENT_FORBIDDEN"));
         await observeWait(owner, runtimeRole, "wait_event IN ('transactionid','tuple')");
-        await delay(1600); await gate.query("COMMIT"); await rejected;
+        await gate.query("SELECT pg_sleep(1.6)"); await gate.query("COMMIT"); await rejected;
       } finally { await gate.query("ROLLBACK"); gate.release(); await pending?.catch(() => {}); }
       assert.equal((await row(receipt.receiptId)).state, "PENDING");
     });
     await check("expiry during a duplicate-key wait rolls back the eventual account insert", async () => {
       const sessionId = randomUUID(), keyHash = hash(randomUUID()), body = "合成幂等等待";
-      await trusted.session.create({ data: sessionFixture.row({ id: sessionId, userId: reader.userId, expiresAt: new Date(Date.now() + 1500) }) });
+      await trusted.session.create({ data: sessionFixture.row({ id: sessionId, userId: reader.userId, expiresAt: await shortExpiry() }) });
       const gate = await owner.connect(); let pending;
       try {
         await gate.query("BEGIN");
@@ -197,7 +198,7 @@ export async function runCommentDatabaseTests({ connectionString, runtimeUrl, ma
         pending = submit(storyId, { ...reader, sessionId }, body, keyHash);
         const rejected = assert.rejects(pending, failure("COMMENT_UNAUTHENTICATED"));
         await observeWait(owner, runtimeRole, "wait_event IN ('transactionid','tuple')");
-        await delay(1600);
+        await gate.query("SELECT pg_sleep(1.6)");
         // The competitor disappears: the waiting INSERT would now succeed,
         // so the post-wait session check must roll back this new record too.
         await gate.query("ROLLBACK"); await rejected;

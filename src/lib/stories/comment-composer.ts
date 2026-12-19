@@ -8,21 +8,24 @@ export type CommentComposer = {
   draft: string;
   revision: number;
   identity: "auto" | CommentIdentity;
+  accountUserId: string | null;
   phase: "idle" | "sending" | "uncertain" | "accepted" | "error";
   attempt: CommentAttempt | null;
   uncertain: boolean;
   message: string;
 };
 export type CommentComposerAction =
-  | { type: "edit"; value: string }
-  | { type: "identity"; value: CommentIdentity }
+  | { type: "edit"; value: string; userId: string | null }
+  | { type: "identity"; value: "anonymous" }
+  | { type: "identity"; value: "account"; userId: string | null }
   | { type: "send"; attempt: CommentAttempt }
   | { type: "retry" }
   | { type: "accepted"; key: string }
   | { type: "failed"; key: string; uncertain: boolean; message: string };
 
 export function createCommentComposer(): CommentComposer {
-  return { draft: "", revision: 0, identity: "auto", phase: "idle", attempt: null, uncertain: false, message: "" };
+  return { draft: "", revision: 0, identity: "auto", accountUserId: null,
+    phase: "idle", attempt: null, uncertain: false, message: "" };
 }
 
 export function commentLength(draft: string) { return [...draft.trim()].length; }
@@ -51,9 +54,18 @@ export function canRetryComment(attempt: CommentAttempt, userId: string | null) 
 
 export function commentComposerReducer(state: CommentComposer, action: CommentComposerAction): CommentComposer {
   switch (action.type) {
-    case "edit": return { ...state, draft: action.value, revision: state.revision + 1,
-      ...(!state.attempt ? { phase: "idle" as const, message: "" } : {}) };
-    case "identity": return { ...state, identity: action.value };
+    case "edit": {
+      // Only an empty composer follows the live session. A draft keeps its author across tabs.
+      let identity = state.identity;
+      if (!action.value) identity = "auto";
+      else if (identity === "auto") identity = action.userId ? "account" : "anonymous";
+      return { ...state, draft: action.value, revision: state.revision + 1, identity,
+        accountUserId: identity === "account" ? state.accountUserId ?? action.userId : null,
+        ...(!state.attempt ? { phase: "idle" as const, message: "" } : {}) };
+    }
+    case "identity": return { ...state, identity: action.value,
+      ...(state.phase === "error" ? { phase: "idle" as const, message: "" } : {}),
+      accountUserId: action.value === "account" ? action.userId : null };
     case "send":
       if (state.phase === "sending" || state.uncertain) return state;
       return { ...state, attempt: action.attempt, phase: "sending", uncertain: false, message: "" };
@@ -62,7 +74,8 @@ export function commentComposerReducer(state: CommentComposer, action: CommentCo
       return { ...state, phase: "sending", message: "" };
     case "accepted":
       if (state.attempt?.key !== action.key || state.phase !== "sending") return state;
-      return { ...state, draft: state.revision === state.attempt.draftRevision ? "" : state.draft,
+      return { ...state, ...(state.revision === state.attempt.draftRevision
+        ? { draft: "", identity: "auto" as const, accountUserId: null } : {}),
         phase: "accepted", attempt: null, uncertain: false, message: "留言已提交，审核通过后会显示" };
     case "failed": {
       if (state.attempt?.key !== action.key || state.phase !== "sending") return state;
