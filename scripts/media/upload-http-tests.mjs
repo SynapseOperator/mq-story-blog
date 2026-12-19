@@ -250,6 +250,8 @@ export async function runMediaUploadHttpTests({ connectionString, maintenanceUrl
       assert.equal(first.data.items.length, 2); first.data.items.forEach(assetDto); assert.match(first.data.nextCursor, UUID);
       const second = await request(`/api/admin/media?limit=2&cursor=${first.data.nextCursor}`, { jar }); assert.equal(second.status, 200);
       assert.ok(second.data.items.every(item => !first.data.items.some(previous => previous.id === item.id)));
+      const newest = await owner.query("SELECT id FROM media_asset ORDER BY created_at DESC, id DESC LIMIT 4");
+      assert.deepEqual([...first.data.items, ...second.data.items].map(item => item.id), newest.rows.map(item => item.id));
       for (const query of ["limit=0", "limit=51", "limit=x", "cursor=../private", "extra=1"]) assert.equal((await request(`/api/admin/media?${query}`, { jar })).status, 400);
     });
     await run("HEAD, conditionals, forged Origin, optimizer and traversal cannot bypass private access", async () => {
@@ -400,10 +402,27 @@ export async function runMediaUploadHttpTests({ connectionString, maintenanceUrl
       }
       assert.equal((await request(`/api/media/${readyId}/content`)).status, 404);
     });
+    await run("same-time uploads cross a page boundary without skipping an asset when a newer upload arrives", async () => {
+      const ids = [randomUUID(), randomUUID(), randomUUID()].sort().reverse();
+      // One PostgreSQL statement gives the three reservations the same created_at.
+      await owner.query("INSERT INTO media_asset(id) VALUES($1),($2),($3)", ids);
+      const first = await request("/api/admin/media?limit=2", { jar });
+      assert.deepEqual(first.data.items.map(item => item.id), ids.slice(0, 2));
+      assert.equal(first.data.nextCursor, ids[1]);
+      const later = randomUUID();
+      await owner.query("INSERT INTO media_asset(id) VALUES($1)", [later]);
+      const second = await request(`/api/admin/media?limit=2&cursor=${first.data.nextCursor}`, { jar });
+      assert.equal(second.data.items[0].id, ids[2]);
+      assert.ok(!second.data.items.some(item => item.id === later));
+      const refreshed = await request("/api/admin/media?limit=1", { jar });
+      assert.equal(refreshed.data.items[0].id, later);
+      // Release only these four test reservations before the separate HTTPS upload.
+      await owner.query("UPDATE media_asset SET state='FAILED' WHERE id=ANY($1::uuid[])", [[...ids, later]]);
+    });
   } catch (error) {
     const safe = new Error("MEDIA_HTTP_TEST_FAILED"); safe.stage = stage; safe.code = /^[A-Z0-9_]{1,30}$/.test(error?.code ?? "") ? error.code : "ERROR"; throw safe;
   } finally { await Promise.allSettled([owner.end(), maintenance.$disconnect()]); }
-  return { passed, total: 17, secrets: [...secrets], username, password, ordinaryUsername, ordinaryPassword, readyId, readyDto };
+  return { passed, total: 18, secrets: [...secrets], username, password, ordinaryUsername, ordinaryPassword, readyId, readyDto };
 }
 
 export async function runMediaUploadHttpsTests({ origin, ca, backendOrigin, credentials, secrets }) {

@@ -200,8 +200,11 @@ export async function listMedia(request: Request) {
       const limit = Number(value), cursor = query.get("cursor");
       if (cursor) assetId(cursor);
       const expired = await expire(tx);
-      const rows = await tx.mediaAsset.findMany({ where: cursor ? { id: { lt: cursor } } : {},
-        orderBy: { id: "desc" }, take: limit + 1 });
+      // The unique ID locates the cursor row. Its immutable timestamp and ID define the next page.
+      const rows = await tx.mediaAsset.findMany({
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: limit + 1,
+      });
       const page = rows.slice(0, limit);
       return { items: await metadataWithUsage(tx, page), nextCursor: rows.length > limit ? page.at(-1)!.id : null,
         cleanupKeys: [...new Set([...expired.map(row => row.storage_key), ...page.filter(row => row.state === "FAILED").map(row => row.storageKey)])] };

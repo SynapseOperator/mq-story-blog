@@ -13,7 +13,7 @@ B 基于未合并 PR #30 `092ec6c583bd05bf5df8b9d8cffa374f56785327`，base 为 A
 | 路径 | 契约 |
 | --- | --- |
 | POST `/api/admin/media` | 原始单文件字节，Content-Type 精确为 image/jpeg、image/png、image/webp；不接收 multipart、URL、文件路径、客户端元数据或压缩传输 |
-| GET `/api/admin/media` | limit 默认20、范围1–50；cursor 为上页返回 UUID，以 UUID 降序键集分页，返回 `{items,nextCursor}`；UUID序不等于上传时间顺序 |
+| GET `/api/admin/media` | limit 默认 20，范围 1–50。按上传登记时间 `created_at` 倒序，同一时刻按 UUID 倒序。下一页用上页返回的 `nextCursor`（UUID）作为 cursor，返回 `{items,nextCursor}`。 |
 | GET `/api/admin/media/[id]` | `{asset}`，含 id/state/createdAt，以及 READY 的 display/thumbnail MIME、尺寸、字节数和 SHA-256 |
 | GET/HEAD `/api/admin/media/[id]/content` | variant=display/thumbnail（默认display）；仅管理员可读取 READY 派生图，无 original 变体 |
 
