@@ -1,14 +1,14 @@
 # 生产初始化、私有验收与公网开放门禁
 
-基础实现见 Issue #59；私有 HTTPS 验收见 Issue #65。首次空库初始化、私有验收、升级、应用回退和公网开放使用独立计划。P5-01 的真实 VPS 部署仍是合成环境；代码和合成测试不会创建正式账号、秘密、数据库或公网网站。
+基础实现见 Issue #59，私有 HTTPS 验收见 Issue #65。首次空库初始化、私有验收、升级、应用回退和公网开放使用独立计划。已有站点使用 `upgrade`，不要再次初始化。文末的主机采样和演练结果保留当时的版本信息。
 
 ## 执行合同
 
-`scripts/release/production-cli.mjs` 只在 Linux root 运维会话执行。VPS 当前为 `/opt/mq/node-v24.19.0/bin/node`；正式操作前须在 B-PREP 获准后并行安装项目批准的24.22.2、核验官方签名/摘要并切换固定路径，保留旧目录供工具回退。不在 VPS 安装 npm 开发依赖或构建源码。操作器必须来自已审核候选对应的源码；它会核对迁移、配置、私有入口模板和执行器合同与候选一致。
+`scripts/release/production-cli.mjs` 只在 Linux root 运维会话执行。按 [`.nvmrc`](../../.nvmrc) 选择运维 Node。当前 systemd 模板使用 `/opt/mq/node-v24.22.2/bin/node`。更换运行时须先获授权，核验官方签名和摘要，保留旧目录供工具回退。VPS 不安装 npm 开发依赖或构建源码。操作器必须来自已审核候选对应的源码，它会核对迁移、配置、私有入口模板和执行器合同与候选一致。
 
 | 操作 | 实际顺序 | 成功后的入口 |
 |---|---|---|
-| bootstrap | 空目标检查 → PostgreSQL → 五类身份 → 001–009 → 11 个函数 owner/权限 → 独立业务签名 → runtime audit → 私有卷 → app 健康 → 回执 | 无代理端口，四项业务开关全部关闭；不创建管理员或数据 |
+| bootstrap | 空目标检查 → PostgreSQL → 五类身份 → 001–010 → 11 个函数 owner/权限 → 独立业务签名 → runtime audit → 私有卷 → app 健康 → 回执 | 无代理端口，四项业务开关全部关闭；不创建管理员或数据 |
 | upgrade | 近期验证备份 → 关闭入口/app → 迁移/provision/audit → 指定 digest 的 app → 健康 → 回执 | 仍关闭，须单独 private-preview 或 activate |
 | rollback | 兼容性和备份检查 → 关闭入口/app → 权限 audit → 已审核旧镜像 → 健康 → 回执 | 仍关闭，不执行 down migration 或恢复旧秘密 |
 | private-preview | 关闭回执 → 独立批准 → 网络/TLS 准入 → 按批准开关启动 app → 回环 TLS 代理 → HTTPS → 预览回执 | 仅 `127.0.0.1:<批准端口>`；保持正式 Origin，默认仅 auth，可明确批准私有业务验收开关 |
@@ -104,7 +104,7 @@ P5-02 已通过独立评审并合并；真实 OSS 合成恢复也已完成。正
 
 同日通过Google公共DNS-over-HTTPS复核：A为154.94.237.36，AAAA/CAA均Status=0且无记录。本机系统解析返回代理保留地址，不能用它证明公共DNS异常；公共查询结果也不能替代后续公网TLS和IPv6防火墙验收。
 
-主机仍运行 `/opt/mq/node-v24.19.0`。P5-03 候选采用更新的 Node 24 安全维护版；主机运维 Node 的安装、签名/摘要核验和固定路径切换需下轮授权，不能把候选容器升级写成 VPS 已升级。systemd 模板继续记录实际已安装路径，正式启用前须同步到获批版本。
+2026-11-08 采样时，主机运维运行时为 `/opt/mq/node-v24.19.0`。该记录仅描述 P5-03 当时的环境。启用 systemd 模板前，按上方执行合同核对当前运行时。
 
 首次生产操作按以下阶段分别审查，不沿用已过期的 P5-05B 提案或把前一阶段批准解释为后一阶段许可：
 
@@ -114,7 +114,7 @@ P5-02 已通过独立评审并合并；真实 OSS 合成恢复也已完成。正
 | 新候选 | 已审核 main 构建四类 OCI，另扫实际 PG 镜像 | source SHA、archive/index/manifest/config、完整扫描及分阶段风险决定 |
 | B-PREP | 精确批准 Node 并行安装/固定路径、正式秘密、定点停止合成服务 | 新运行时校验；合成卷/备份保留；不构建源码、不开放端口 |
 | 主机 plan | 正式配置、空目标、实际资源、临近操作的 GitHub gate | 真实 planId；gate 不超过1小时，逐动作批准不超过24小时 |
-| B-BOOTSTRAP | 只批准新空库 bootstrap | 001–009、五身份/11 owner、权限 audit、健康；所有开关 false、无代理端口 |
+| B-BOOTSTRAP | 只批准新空库 bootstrap | 001–010、五身份/11 owner、权限 audit、健康；所有开关 false、无代理端口 |
 | B-ADMIN | 独立批准现有离线维护工具及安全密码输入 | 单管理员初始化和普通用户权限边界；不复制合成账号 |
 | B-PRIVATE-PREVIEW | 独立 private-preview 计划与 CA 信任范围 | 正式 Origin 的可信 HTTPS/认证/撤销/负控；结束执行获批 close-preview |
 | B-BACKUP-RESTORE | 明确批准 production/ 仓库 init、首份备份和新目标恢复 | 独立 repository ID/密码、每日完整校验、精确快照、权限/旧 Session 失效；保留仍 dry-run |

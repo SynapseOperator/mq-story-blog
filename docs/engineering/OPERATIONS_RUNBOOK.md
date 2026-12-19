@@ -26,7 +26,7 @@ MQ_OPS_PROJECT=mq-production \
 MQ_OPS_DEPLOYMENT_ID=00000000-0000-4000-8000-000000000000 \
 MQ_OPS_DISK_PATH=/var/lib/docker \
 MQ_OPS_ORIGIN=https://approved-domain.example \
-MQ_OPS_BACKUP_RECEIPT=/srv/mq/backup-status/verified.json \
+MQ_OPS_BACKUP_RECEIPT=/srv/mq-production/00000000-0000-4000-8000-000000000000/backup-receipts/latest.json \
 node scripts/production/operations-check.mjs
 ```
 
@@ -45,7 +45,7 @@ node scripts/production/operations-check.mjs
 
 ## 更新与回滚
 
-1. 负责人批准匹配 SHA 的独立 Review、全部 CI 和目标镜像 digest；记录当前/候选 digest、001–009 checksum、manifest deploymentId 和秘密文件版本号（不记录秘密值）。P4 已提供手动 OCI 候选工作流和摘要校验，见 [RELEASE_OPERATIONS.md](RELEASE_OPERATIONS.md)；它不自动部署，也不把本地 image tag 当成受签名发布产物。
+1. 负责人批准匹配 SHA 的独立 Review、全部 CI 和目标镜像 digest；记录当前/候选 digest、001–010 checksum、manifest deploymentId 和秘密文件版本号（不记录秘密值）。P4 已提供手动 OCI 候选工作流和摘要校验，见 [RELEASE_OPERATIONS.md](RELEASE_OPERATIONS.md)；它不自动部署，也不把本地 image tag 当成受签名发布产物。
 2. 进入短维护窗口，停止 app 及所有维护写任务；执行 pause、等待排空，制作并校验加密成套备份，记录 snapshot ID。备份失败不继续升级。没有回滚兼容性结论也不继续。
 3. 备份完成后、app 和其他维护进程仍停止且数据库仍在私网时，显式 resume 数据库 LOGIN（pause 也关闭了 migration，不能在暂停状态直接迁移）。仅启动独立迁移工具执行受审迁移，再 provision/audit；001–008不改，009首次升级会撤销旧Session并要求独立存储密钥及重新登录，详见[维护窗口](SESSION_STORAGE.md)。部署候选 digest 后先在受控入口验收健康、公开故事/图片、登录和管理权限。验证通过后由负责人决定开放开关；不要将 main push 直接视为生产部署授权。
 4. 应用回滚只切回已证明兼容当前 Schema、内容版本、权限和秘密合同的前一 digest。停止新实例再切换，不回写旧秘密。数据库无法兼容时优先向前修复；禁止 reset/down migration。

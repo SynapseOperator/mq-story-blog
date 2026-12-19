@@ -15,4 +15,4 @@ MQ Story 首先是一份可运行的自托管工程参考。后续改进会优�
 
 ## 版本发布
 
-网站上线日期不等于可复用模板的稳定版本承诺。首个正式 GitHub Release 将在本地演示和公开运行说明通过评审后确定，标签绑定实际提交，并附迁移、素材许可与部署说明；不会回填一个未经验证的历史 v1.0.0。
+首个正式版本 [v1.0.0](https://github.com/SynapseOperator/mq-story-blog/releases/tag/v1.0.0) 于 2026-11-19 发布。想复现这个版本，可以检出对应标签运行 `npm run demo`。后续改动见 [更新记录](../CHANGELOG.md)。

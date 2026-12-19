@@ -18,7 +18,7 @@ GitHub 当前环境列表为空。官方说明：Pro/Team 的私有仓库可以�
 
 四个 target 为 app/tools/proxy/operations。BuildKit 直接输出 OCI archive，不向镜像仓库推送；构建不会取得部署密码或签名密钥。构建只绑定依赖/base digest，仍可能受 apt 仓库变化影响，不能承诺相同源码每次构建的字节绝对相同。
 
-`release.json` 记录源码、实时门禁证据、001–009 checksum、Schema/权限/秘密/内容/Compose 合同（包括 Session codec/adapter）及每份归档的：
+`release.json` 记录源码、实时门禁证据、001–010 checksum、Schema/权限/秘密/内容/Compose 合同（包括 Session codec/adapter）及每份归档的：
 
 | 字段 | 含义 |
 | --- | --- |
@@ -53,7 +53,7 @@ CI 的 container Job 使用固定版本 Docker 29.9.2 和官方 `setup-docker-ac
 node scripts/release/cli.mjs plan \
   /private/candidate CANDIDATE_MANIFEST_SHA256 \
   /private/current CURRENT_MANIFEST_SHA256 \
-  /srv/mq/config/deployment.json /srv/mq/backup-status/verified.json
+  /srv/mq/config/deployment.json /private/staging/backup-receipts/latest.json
 # 增加最后一个参数 rollback，仅规划兼容的应用回退。
 ```
 
