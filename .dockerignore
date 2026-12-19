@@ -1,6 +1,7 @@
 # Start from an empty context: private inputs and ignored local files never enter
 # the daemon/build cache. Add a path only when an image target needs it.
 **
+!.nvmrc
 !package.json
 !package-lock.json
 !next.config.ts
