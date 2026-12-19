@@ -82,7 +82,7 @@ export function Landscape({ stories, interactive = false, reading = false, onRea
         }}>
         {story.entry === "star" ? <span className="story-star" aria-hidden="true" /> : null}
         <span id={`${story.id}-title`} className="story-tooltip" role="tooltip" hidden={!showTitle}>
-          <small>MQ 故事</small>{story.title}
+          <small>MQ 故事</small><span className="story-tooltip-title">{story.title}</span>
         </span>
       </button>
     );

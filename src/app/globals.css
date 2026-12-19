@@ -163,6 +163,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--ivory); outline
 .story-entry[data-highlighted="true"] .story-star { transform: scale(1.18); box-shadow: 0 0 13px 5px #fff0c9, 0 0 34px 12px #d7aa6080; }
 .story-tooltip { position: absolute; bottom: calc(100% + 3px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 180px; padding: 9px 13px; border: 1px solid #e5c89b32; border-radius: 7px; background: #111923eb; box-shadow: 0 4px 18px #0003; color: #f7dfbd; font-size: 12px; line-height: 1.6; text-align: center; }
 .story-tooltip small { display: block; font-size: 9px; color: #d0d7e3; letter-spacing: .12em; }
+.story-tooltip-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .story-entry--campfire { position: absolute; left: 13%; top: 9%; width: 72%; height: 82%; min-width: 44px; min-height: 44px; border-radius: 45%; }
 .story-entry--campfire .story-tooltip { bottom: 100%; }
 .scene-dust i { position: absolute; width: 1px; height: 1px; background: #d0d7e3; border-radius: 50%; opacity: .35; box-shadow: 0 0 3px #d0d7e366; animation: dust-twinkle var(--twinkle-duration) ease-in-out var(--twinkle-delay) infinite; }
@@ -185,6 +186,24 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--ivory); outline
 @keyframes light-breathe { 0%, 100% { opacity: 1; } 39% { opacity: .83; } 72% { opacity: .94; } }
 @keyframes grass-breeze { 0%, 100% { transform: skewX(-.15deg); } 47% { transform: skewX(.22deg); } }
 .landscape[data-paused="true"] *, .landscape[data-paused="true"] *::before, .landscape[data-paused="true"] *::after { animation-play-state: paused; }
+/* Leave publication slots fixed. Place the labels clear of the top edge and controls. */
+@media (aspect-ratio > 1 / 1) {
+  .story-position--5 .story-tooltip { max-width: min(180px, calc(43vw - 36px)); left: auto; right: calc(100% + 6px); bottom: auto; top: 50%; transform: translateY(-50%); }
+  .story-position--7 .story-tooltip { top: calc(100% + 3px); bottom: auto; }
+}
+@media (aspect-ratio > 1 / 1) and (max-width: 920px) {
+  .scene-page:not(.scene-page--construction) .scene-nav { top: 30%; }
+  .story-position--1 .story-tooltip { left: 0; transform: none; }
+  .story-position--7 .story-tooltip { right: 0; left: auto; transform: none; }
+}
+@media (aspect-ratio > 1 / 1) and ((width <= 920px) or (height <= 580px)) {
+  .story-position--2 .story-tooltip { top: calc(100% + 3px); bottom: auto; }
+  .story-position--4 .story-tooltip { left: calc(100% + 3px); top: 0; bottom: auto; transform: none; }
+}
+@media (aspect-ratio > 1 / 1) and (max-height: 580px) {
+  .story-position--3 .story-tooltip { left: auto; right: calc(100% + 3px); bottom: auto; top: 50%; transform: translateY(-50%); }
+  .story-position--5 .story-tooltip { top: 0; transform: none; }
+}
 @media (max-aspect-ratio: 1 / 1) {
   .story-position--1 { left: 34%; top: 44%; }
   .story-position--2 { left: 74%; top: 40.5%; }
@@ -194,13 +213,14 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--ivory); outline
   .story-position--6 { left: 37%; top: 63%; }
   .story-position--7 { left: 87%; top: 68%; }
   .story-position--1 .story-tooltip, .story-position--2 .story-tooltip { bottom: auto; top: calc(100% + 3px); }
-  .story-position--1 .story-tooltip { left: 0; transform: none; }
+  .story-position--1 .story-tooltip, .story-position--6 .story-tooltip { left: 0; transform: none; }
   .story-position--2 .story-tooltip { left: auto; right: 0; transform: none; }
   .story-position--4 .story-tooltip { left: 0; transform: none; }
   .story-position--5 .story-tooltip, .story-position--7 .story-tooltip { left: auto; right: 0; transform: none; }
   .story-entry--campfire .story-tooltip { left: auto; right: -4px; transform: none; }
 }
 @media (max-width: 600px) and (max-height: 650px) and (max-aspect-ratio: 1 / 1) {
+  .story-position--4 .story-tooltip, .story-position--5 .story-tooltip { bottom: auto; top: calc(100% + 3px); }
   .story-position--1 { top: 51%; }
   .story-position--2 { top: 46%; }
   .story-position--3 { top: 61%; }
